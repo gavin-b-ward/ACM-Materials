@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wordle UI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="app-header">
+        <p class="eyebrow">Five attempts. Five letters.</p>
+        <h1>Wordle</h1>
+      </header>
+
+      <section class="status-panel" aria-live="polite">
+        <div class="status-card">
+          <span class="swatch correct"></span>
+          <div>
+            <p class="label">Correct</p>
+            <p id="correct-count" class="count">0</p>
+          </div>
+        </div>
+        <div class="status-card">
+          <span class="swatch present"></span>
+          <div>
+            <p class="label">Wrong spot</p>
+            <p id="present-count" class="count">0</p>
+          </div>
+        </div>
+        <div class="status-card">
+          <span class="swatch absent"></span>
+          <div>
+            <p class="label">Incorrect</p>
+            <p id="absent-count" class="count">0</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="board" aria-label="Wordle board">
+        <div id="grid" class="grid" role="grid" aria-live="polite"></div>
+      </section>
+
+      <section class="controls">
+        <div class="actions">
+          <button id="submit-btn" class="primary" type="button">Submit</button>
+          <button id="reset-btn" class="ghost" type="button">Restart</button>
+        </div>
+        <p id="message" class="message"></p>
+        <p class="hint">Type letters, use Backspace, press Enter.</p>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
