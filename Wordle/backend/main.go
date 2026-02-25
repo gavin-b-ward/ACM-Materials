@@ -72,7 +72,7 @@ func respondCreatedID(w http.ResponseWriter, id int) {
 // Requirements:
 // - Register routes:
 //   - POST /game -> h.createGame
-//   - POST /game/{id}/guess -> h.makeGuess
+//   - POST /game/{id}/guesses -> h.checkGuess
 //   - DELETE /game/{id} -> h.deleteGame
 func (h *Handler) handleRoutes(r *http.ServeMux) {
 	panic("TODO: implement")
@@ -110,7 +110,7 @@ func (h *Handler) createGame(w http.ResponseWriter, r *http.Request) {
 
 // HINTS:
 // - path params are always read as a string so you will need to convert the id to an int
-func (h *Handler) makeGuess(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) checkGuess(w http.ResponseWriter, r *http.Request) {
 	panic("TODO: implement")
 }
 
