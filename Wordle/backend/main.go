@@ -3,7 +3,11 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"log"
+	"math/rand"
 	"net/http"
+	"strconv"
+	"strings"
 )
 
 type (
@@ -39,18 +43,29 @@ var words = []string{
 	"cloud", "shard", "trend",
 }
 
-// Requirements:
-// - Create a ServeMux.
-// - Initialize a Handler with DB{HighestGameId: 0, ActiveGames: make(map[int]any)}.
-// - Register routes by calling handleRoutes.
-// - Start an HTTP server on :8080 with the ServeMux.
 func main() {
-	panic("TODO: implement")
+	r := http.NewServeMux()
+	h := &Handler{
+		DB: DB{
+			HighestGameId: 0,
+			ActiveGames:   make(map[int]*Game),
+		},
+	}
+	h.handleRoutes(r)
+
+	server := http.Server{
+		Addr:    ":8080",
+		Handler: r,
+	}
+	if err := server.ListenAndServe(); err != nil {
+		panic(err)
+	}
 }
 
-func (db *DB) getID() int {
-	db.HighestGameId += 1
-	return db.HighestGameId
+func (h *Handler) handleRoutes(r *http.ServeMux) {
+	r.HandleFunc("POST /game", h.createGame)
+	r.HandleFunc("POST /game/{id}/guesses", h.checkGuess)
+	r.HandleFunc("DELETE /game/{id}", h.deleteGame)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -69,59 +84,113 @@ func respondCreatedID(w http.ResponseWriter, id int) {
 	writeJSON(w, http.StatusCreated, map[string]int{"id": id})
 }
 
-// Requirements:
-// - Register routes:
-//   - POST /game -> h.createGame
-//   - POST /game/{id}/guesses -> h.checkGuess
-//   - DELETE /game/{id} -> h.deleteGame
-func (h *Handler) handleRoutes(r *http.ServeMux) {
-	panic("TODO: implement")
-}
-
-// Requirements:
-// - Create a new game id using db.getID().
-// - Choose a random word from words.
-// - Store an entry in DB.ActiveGames with:
-//   - Word (the chosen word), GuessCount (0), GameState ("ongoing").
-//
-// - Respond with 201 JSON {"id": <game id>}.
 func (h *Handler) createGame(w http.ResponseWriter, r *http.Request) {
-	panic("TODO: implement")
+	id := h.DB.getID()
+	word := words[rand.Intn(len(words))]
+	log.Printf("created game id=%d word=%s", id, word) //
+	h.DB.ActiveGames[id] = &Game{
+		Word:       word,
+		GuessCount: 0,
+		GameState:  "ongoing",
+	}
+
+	respondCreatedID(w, id)
 }
 
-// Requirements:
-//   - Path param: {id} is the game id (integer).
-//   - Body JSON: {"word": "abcde"} (case-insensitive, trim spaces).
-//   - Validate: id is integer, game exists, game state is "ongoing", word length is 5.
-//   - Response on success (200):
-//     {
-//     "guess_status": ["correct|present|absent", ... 5 items],
-//     "game_state": "ongoing|won|lost"
-//     }
-//   - Update game state:
-//   - "won" if all letters correct.
-//   - "lost" if this was the 5th guess (GuessCount >= 4 before increment).
-//   - otherwise "ongoing".
-//   - Increment GuessCount after processing the guess.
-//   - Errors:
-//   - 400 invalid id or invalid JSON or word length != 5.
-//   - 404 no active game with that id.
-//   - 409 game already finished.
-
-// HINTS:
-// - path params are always read as a string so you will need to convert the id to an int
 func (h *Handler) checkGuess(w http.ResponseWriter, r *http.Request) {
-	panic("TODO: implement")
+	gameID, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid game id: %v", err)
+		return
+	}
+
+	game, ok := h.DB.ActiveGames[gameID]
+	if !ok {
+		writeError(w, http.StatusNotFound, "no active game with id: %d", gameID)
+		return
+	}
+
+	if game.GameState != "ongoing" {
+		writeError(w, http.StatusConflict,
+			"game already finished with state: %s", game.GameState)
+		return
+	}
+
+	var guess Guess
+	if err := json.NewDecoder(r.Body).Decode(&guess); err != nil {
+		writeError(w, http.StatusBadRequest, "could not decode json: %v", err)
+		return
+	}
+
+	guess.Word = strings.ToLower(strings.TrimSpace(guess.Word))
+	if len(guess.Word) != 5 {
+		writeError(w, http.StatusBadRequest, "word must be exactly 5 letters")
+		return
+	}
+
+	var status [5]string
+	counts := make(map[byte]int, 5)
+
+	for i := range 5 {
+		counts[game.Word[i]]++
+	}
+
+	var correctCount int
+	for i := range 5 {
+		if guess.Word[i] == game.Word[i] {
+			counts[guess.Word[i]]--
+			correctCount++
+			status[i] = "correct"
+		}
+	}
+
+	for i := range 5 {
+		if status[i] == "correct" {
+			continue
+		}
+
+		c := guess.Word[i]
+		if counts[c] > 0 {
+			status[i] = "present"
+			counts[c]--
+			continue
+		}
+
+		status[i] = "absent"
+	}
+
+	if correctCount == 5 {
+		game.GameState = "won"
+	} else if game.GuessCount >= 4 {
+		game.GameState = "lost"
+	} else {
+		game.GameState = "ongoing"
+	}
+
+	game.GuessCount++
+	writeJSON(w, http.StatusOK, GuessResponse{
+		GuessStatus: status,
+		GameState:   game.GameState,
+	})
 }
 
-// Requirements:
-// - Path param: {id} is the game id (integer).
-// - If the game does not exist, respond 404.
-// - On success, delete the game from DB.ActiveGames and respond 204 No Content.
-// - If id is invalid, respond 400.
 func (h *Handler) deleteGame(w http.ResponseWriter, r *http.Request) {
-	panic("TODO: implement")
+	gameID, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid game id: %v", err)
+		return
+	}
+
+	if _, ok := h.DB.ActiveGames[gameID]; !ok {
+		writeError(w, http.StatusNotFound, "no active game with id: %d", gameID)
+		return
+	}
+
+	delete(h.DB.ActiveGames, gameID)
+	w.WriteHeader(http.StatusNoContent)
 }
 
-// Requirements:
-// - Increment HighestGameId and return the new value.
+func (db *DB) getID() int {
+	db.HighestGameId++
+	return db.HighestGameId
+}
